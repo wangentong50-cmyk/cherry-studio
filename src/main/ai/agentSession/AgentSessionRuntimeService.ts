@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { isDeepStrictEqual } from 'node:util'
 
 import { type Span, SpanStatusCode } from '@opentelemetry/api'
@@ -119,7 +120,12 @@ import {
   type ServiceTierSelection,
   type UniqueModelId
 } from '@shared/data/types/model'
-import { type AgentTaskEventPartData, getKnowledgeBaseIdsFromParts } from '@shared/data/types/uiParts'
+import {
+  type AgentTaskEventPartData,
+  type CherryTextMeta,
+  getKnowledgeBaseIdsFromParts,
+  withCherryMeta
+} from '@shared/data/types/uiParts'
 import type { InputFor, WindowId } from '@shared/ipc/types'
 import type { ReasoningEffortOption } from '@shared/types/aiSdk'
 
@@ -583,6 +589,7 @@ export class AgentSessionRuntimeService extends BaseService {
   readonly onRuntimeIdle: Event<{ sessionId: string }> = this._onRuntimeIdle.event
   private runtimeActivity?: Disposable
   private readonly entries = new Map<string, AgentSessionRuntimeEntry>()
+  private readonly queuedInput = new AsyncLocalStorage<{ id?: string }>()
   private readonly closingSessions = new Map<
     string,
     { promise: Promise<void>; resumeToken?: string; branchHead?: string; entry?: AgentSessionRuntimeEntry }
@@ -1781,6 +1788,13 @@ export class AgentSessionRuntimeService extends BaseService {
     }
   }
 
+  // Durable follow-ups have no visible reservation. Capture the saved ID in this dispatch only.
+  async captureQueuedInput<T>(dispatch: () => Promise<T>) {
+    const input: { id?: string } = {}
+    const response = await this.queuedInput.run(input, dispatch)
+    return { response, queuedInputId: input.id }
+  }
+
   enqueueUserMessage(
     sessionId: string,
     message: AgentSessionMessageEntity,
@@ -1800,6 +1814,8 @@ export class AgentSessionRuntimeService extends BaseService {
     this.assertSessionWritable(sessionId)
     const entry = this.entries.get(sessionId)
     if (!entry || entry.pendingInputs?.has(message.id)) return
+    const queued = this.queuedInput.getStore()
+    if (queued) queued.id = message.id
 
     this.clearIdleTimer(entry)
     const headless = opts.headless === true
@@ -2229,6 +2245,79 @@ export class AgentSessionRuntimeService extends BaseService {
       resumeToken: entry.lastResumeToken,
       activeToolCount: turn?.activeToolIds.size ?? 0
     }
+  }
+
+  /**
+   * Append a completed external conversation record (e.g., realtime voice call) to the
+   * visible Agent session timeline and passively sync it into active `pi-durable` context
+   * without triggering a text model turn.
+   */
+  async recordExternalContext(input: {
+    sessionId: string
+    requestId: string
+    displayText: string
+    textMeta?: CherryTextMeta
+    modelContext: string
+    modelId?: UniqueModelId | null
+    messageSnapshot?: MessageSnapshot | null
+  }): Promise<{ messageId: string; syncedToNative: boolean; syncFailed?: true } | null> {
+    if (this.isWriteQuiesced || this.isShuttingDown) return null
+    try {
+      this.assertSessionWritable(input.sessionId)
+    } catch {
+      return null
+    }
+    const activeEntry = this.entries.get(input.sessionId)
+    const head = activeEntry?.branchHead ?? agentSessionMessageService.captureHead(input.sessionId)
+    const branchContext = childContexts.resolveBranchContextTx(
+      application.get('DbService').getDb(),
+      input.sessionId,
+      head
+    ).branchContext
+    const hasNativeDurableContext = Boolean(
+      branchContext?.row.runtimeKind === 'pi-durable' &&
+      agentSessionMessageService.hasContextModelInput(input.sessionId, branchContext.row.id)
+    )
+    let syncedToNative = false
+    if (hasNativeDurableContext && branchContext) {
+      try {
+        const connection = await this.ensureSessionConnection(input.sessionId, branchContext.row)
+        if (connection?.appendReferenceContext) {
+          await connection.appendReferenceContext(input.requestId, input.modelContext)
+          syncedToNative = true
+        }
+      } catch (error) {
+        logger.warn('Failed to sync external context to durable runtime', { sessionId: input.sessionId, error })
+      }
+    }
+    const syncFailed = hasNativeDurableContext && !syncedToNative
+    const latestHead =
+      this.entries.get(input.sessionId)?.branchHead ?? agentSessionMessageService.captureHead(input.sessionId)
+    const parentId = agentSessionMessageService.branchTip(
+      input.sessionId,
+      latestHead,
+      undefined,
+      hasNativeDurableContext ? branchContext?.row.id : undefined
+    )
+    const textPart = { type: 'text' as const, text: input.displayText }
+    const saved = agentSessionMessageService.saveMessage(
+      {
+        sessionId: input.sessionId,
+        parentId,
+        ...(hasNativeDurableContext && branchContext ? { contextId: branchContext.row.id } : {}),
+        message: {
+          role: 'assistant',
+          status: syncFailed ? 'error' : 'success',
+          data: { parts: [input.textMeta ? withCherryMeta(textPart, input.textMeta) : textPart] },
+          ...(input.modelId !== undefined ? { modelId: input.modelId } : {}),
+          ...(input.messageSnapshot !== undefined ? { messageSnapshot: input.messageSnapshot } : {})
+        }
+      },
+      { publishDataChange: true }
+    )
+    const currentEntry = this.entries.get(input.sessionId)
+    if (currentEntry && !this.currentTurn(currentEntry)) currentEntry.branchHead = saved.id
+    return { messageId: saved.id, syncedToNative, ...(syncFailed && { syncFailed: true as const }) }
   }
 
   // ── Write quiesce (backup restore) ───────────────────────────────

@@ -187,6 +187,12 @@ export interface CherryTextMeta {
   parentToolCallId?: string
   /** Inter-session / subagent message envelope carried on standard text parts. */
   subagentMessage?: CherrySubagentMessageMeta
+  /** Half-open UTF-16 offsets into this part's text, excluding speaker labels. */
+  voiceTranscript?: {
+    durationMs: number
+    modelName?: string
+    turns: Array<{ role: 'user' | 'assistant'; start: number; end: number; interrupted?: boolean }>
+  }
 }
 
 /** Cherry metadata on a ReasoningUIPart. */
@@ -354,6 +360,22 @@ export const CherryTextMetaSchema: z.ZodType<CherryTextMeta> = z.object({
   composer: ComposerMessageSnapshotSchema.optional(),
   parentToolCallId: z.string().optional(),
   subagentMessage: CherrySubagentMessageMetaSchema.optional(),
+  voiceTranscript: z
+    .object({
+      durationMs: z.number().nonnegative(),
+      modelName: z.string().optional(),
+      turns: z.array(
+        z
+          .object({
+            role: z.enum(['user', 'assistant']),
+            start: z.number().int().nonnegative(),
+            end: z.number().int().nonnegative(),
+            interrupted: z.boolean().optional()
+          })
+          .refine(({ start, end }) => start < end)
+      )
+    })
+    .optional(),
   reasoning: z.boolean().optional()
 })
 
