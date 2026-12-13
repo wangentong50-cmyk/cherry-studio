@@ -17,6 +17,7 @@ import { AsrInferenceService } from '@main/ai/localModel'
 import { EmbeddingInferenceService } from '@main/ai/localModel'
 import { LocalModelService } from '@main/ai/localModel'
 import { OcrInferenceService } from '@main/ai/localModel'
+import { AppleCalendarAccessService } from '@main/ai/mcp/AppleCalendarAccessService'
 import { LocalAgentMcpBridgeService } from '@main/ai/mcp/LocalAgentMcpBridgeService'
 import { McpAppViewService } from '@main/ai/mcp/McpAppViewService'
 import { McpCatalogService } from '@main/ai/mcp/McpCatalogService'
@@ -214,6 +215,7 @@ export const services = {
   McpRuntimeService,
   McpCatalogService,
   McpAppViewService,
+  AppleCalendarAccessService,
   BinaryManager,
   PowerShellRuntimeService,
   OpenClawService,

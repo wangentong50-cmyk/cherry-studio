@@ -14,13 +14,18 @@ import { MarketplaceMcp } from '../MarketplaceMcp'
 
 vi.mock('@cherrystudio/ui', async (importOriginal) => importOriginal())
 vi.mock('@renderer/hooks/useMcpServer', () => ({ useMcpServers: () => ({ addMcpServer: vi.fn() }) }))
+const mocks = vi.hoisted(() => ({ openSettingsTab: vi.fn() }))
+vi.mock('@renderer/services/mainWindowNavigation', () => ({ openSettingsTab: mocks.openSettingsTab }))
+vi.mock('@renderer/services/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 function Catalog({
   presets = [],
-  moreSources = true
+  moreSources = true,
+  add = vi.fn()
 }: {
   presets?: ReturnType<typeof useBuiltinMcpCatalog>['presets']
   moreSources?: boolean
+  add?: ReturnType<typeof useBuiltinMcpCatalog>['add']
 }) {
   const [providerKey, setProviderKey] = useState<McpProviderKey>()
   const catalog: ReturnType<typeof useBuiltinMcpCatalog> = {
@@ -28,7 +33,7 @@ function Catalog({
     featured: [],
     mcpServers: [],
     findInstalled: () => undefined,
-    add: vi.fn(),
+    add,
     installFeatured: vi.fn(),
     adding: new Set(),
     isLoading: false,
@@ -83,4 +88,16 @@ it('explains filesystem configuration before the server is installed', async () 
   expect(dialog.getByRole('heading', { name: 'Configuration guide' })).toBeVisible()
   expect(dialog.getByText(/first line of Arguments/)).toHaveTextContent('built-in MCP workspace')
   expect(dialog.getByText('WORKSPACE_ROOT=/absolute/path/to/workspace', { exact: true })).toBeVisible()
+})
+
+// Calendar access is granted on the server's settings page, so adding Apple Calendar goes there.
+it('opens the Apple Calendar settings page after adding it', async () => {
+  const user = userEvent.setup()
+  const preset = PRESET_MCP_SERVERS.find((server) => server.name === BuiltinMcpServerNames.appleCalendar)!
+  const add = vi.fn(async () => ({ ...preset, id: 'apple-calendar-id' }))
+  render(<Catalog presets={[preset]} moreSources={false} add={add} />)
+
+  await user.click(screen.getByRole('button', { name: `Add: ${BuiltinMcpServerNames.appleCalendar}` }))
+
+  await waitFor(() => expect(mocks.openSettingsTab).toHaveBeenCalledWith('/settings/mcp/settings/apple-calendar-id'))
 })
