@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Assistant } from '@shared/data/types/assistant'
-import { getEffectiveMcpMode, isMcpContentBlock } from '@shared/utils/mcp'
+import {
+  BuiltinMcpServerNames,
+  getEffectiveMcpMode,
+  isBuiltinMcpServerSupported,
+  isMcpContentBlock
+} from '@shared/utils/mcp'
 
 describe('isMcpContentBlock', () => {
   it.each([
@@ -36,5 +41,22 @@ describe('getEffectiveMcpMode', () => {
   it('falls back to manual for a stored assistant whose settings predate mcpMode', () => {
     const assistant = { settings: {} } as Pick<Assistant, 'settings'>
     expect(getEffectiveMcpMode(assistant)).toBe('manual')
+  })
+})
+
+describe('isBuiltinMcpServerSupported', () => {
+  const calendar = BuiltinMcpServerNames.appleCalendar
+
+  it('runs Apple Calendar only on macOS 14 and later', () => {
+    expect(isBuiltinMcpServerSupported(calendar, { platform: 'darwin', macosMajorVersion: 14 })).toBe(true)
+    expect(isBuiltinMcpServerSupported(calendar, { platform: 'darwin', macosMajorVersion: 26 })).toBe(true)
+    expect(isBuiltinMcpServerSupported(calendar, { platform: 'darwin', macosMajorVersion: 13 })).toBe(false)
+    expect(isBuiltinMcpServerSupported(calendar, { platform: 'darwin' })).toBe(false)
+    expect(isBuiltinMcpServerSupported(calendar, { platform: 'win32' })).toBe(false)
+    expect(isBuiltinMcpServerSupported(calendar, { platform: 'linux' })).toBe(false)
+  })
+
+  it('places no requirement on other builtin servers', () => {
+    expect(isBuiltinMcpServerSupported(BuiltinMcpServerNames.fetch, { platform: 'win32' })).toBe(true)
   })
 })

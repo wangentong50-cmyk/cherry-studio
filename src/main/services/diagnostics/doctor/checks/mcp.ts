@@ -5,6 +5,7 @@ import type { LaunchResolutionCache } from '@main/ai/mcp/mcpLaunch'
 import { resolveStdioLaunch } from '@main/ai/mcp/mcpStdioLaunch'
 import { mcpTransportKind } from '@main/ai/mcp/mcpTransportKind'
 import { resolveBuiltinExternalMcpServer } from '@main/ai/mcp/servers/factory'
+import { isMcpServerSupportedHere } from '@main/utils/mcpServerSupport'
 import type { McpServer } from '@shared/data/types/mcpServer'
 import type { DoctorEvidenceItem } from '@shared/types/doctor'
 
@@ -14,7 +15,8 @@ const logger = loggerService.withContext('SystemDoctor:Mcp')
 
 /** Every enabled server in a global run; only the subject's servers in a contextual one. */
 function enabledServers(subject: { readonly mcpServerIds: readonly string[] } | null): McpServer[] {
-  const enabled = mcpServerService.list({ isActive: true }).items
+  // The runtime treats a server this machine cannot run as disabled, so it has nothing to diagnose.
+  const enabled = mcpServerService.list({ isActive: true }).items.filter(isMcpServerSupportedHere)
   if (!subject) return enabled
   const scoped = new Set(subject.mcpServerIds)
   return enabled.filter((server) => scoped.has(server.id))

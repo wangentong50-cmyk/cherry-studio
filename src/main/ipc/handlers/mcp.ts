@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 
 import { application } from '@application'
 import { readMcpResourcePreview } from '@main/ai/mcp/resourcePreview'
+import { isMcpServerSupportedHere } from '@main/utils/mcpServerSupport'
+import { PRESET_MCP_SERVERS } from '@shared/data/presets/mcpServers'
 import type { mcpRequestSchemas } from '@shared/ipc/schemas/mcp'
 import type { IpcHandlersFor } from '@shared/ipc/types'
 
@@ -24,6 +26,8 @@ export const mcpHandlers: IpcHandlersFor<typeof mcpRequestSchemas> = {
     if (!senderId) throw new Error('MCP resource observation requires a managed window')
     return application.get('McpRuntimeService').observeDesktopResource(senderId, requestId, serverId, uri)
   },
+  'mcp.preset.list_unsupported': async () =>
+    PRESET_MCP_SERVERS.filter((preset) => !isMcpServerSupportedHere(preset)).map((preset) => preset.name),
   // Server lifecycle + per-server queries.
   'mcp.server.remove': async ({ serverId }) => {
     await application.get('McpRuntimeService').removeServer(serverId)

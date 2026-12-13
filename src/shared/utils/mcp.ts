@@ -53,6 +53,20 @@ export const isBrowserMcpServer = (server: Pick<McpServer, 'type' | 'name'>): bo
 export const isAppleCalendarMcpServer = (server: Pick<McpServer, 'installSource' | 'name'>): boolean =>
   server.installSource === 'builtin' && server.name === BuiltinMcpServerNames.appleCalendar
 
+/** The host facts a builtin MCP server's platform requirement is checked against. */
+interface McpHostPlatform {
+  readonly platform: string
+  /** Undefined off macOS. */
+  readonly macosMajorVersion?: number
+}
+
+/**
+ * Whether the builtin server with this name can run on the host. Only Apple Calendar has a
+ * requirement: its helper uses the EventKit access API that macOS 14 introduced.
+ */
+export const isBuiltinMcpServerSupported = (name: string, host: McpHostPlatform): boolean =>
+  name !== BuiltinMcpServerNames.appleCalendar || (host.platform === 'darwin' && (host.macosMajorVersion ?? 0) >= 14)
+
 /**
  * Spec-aligned guard for a single MCP `CallToolResult` content block
  * (text / image / audio / resource_link / embedded resource).

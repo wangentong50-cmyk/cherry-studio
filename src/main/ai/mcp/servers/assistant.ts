@@ -26,6 +26,7 @@ import {
 import { type AssistantToolName, DEFAULT_ASSISTANT_TOOL_NAMES } from '@main/ai/toolApproval/assistantToolNames'
 import { compareLogFileNames, type LogFileName, parseLogFileName } from '@main/core/logger/logFileName'
 import { readTailLines } from '@main/utils/file'
+import { isMcpServerSupportedHere } from '@main/utils/mcpServerSupport'
 import { providerChatBaseUrl } from '@main/utils/providerEndpoint'
 import { AgentConfigToolOutputSchema, AssistantCreateToolOutputSchema } from '@shared/ai/agentConfigToolOutput'
 import { ThemeMode } from '@shared/data/preference/preferenceTypes'
@@ -525,6 +526,8 @@ function diagnoseMcpStatus(): CallToolResult {
       name: s.name,
       type: s.type ?? 'stdio',
       isActive: s.isActive,
+      // The UI hides a built-in server this system cannot run, so the model must not suggest fixing it.
+      ...(isMcpServerSupportedHere(s) ? {} : { supportedOnThisSystem: false }),
       command: s.command,
       baseUrl: s.baseUrl ? redactUrlToOrigin(s.baseUrl) : undefined
     }))

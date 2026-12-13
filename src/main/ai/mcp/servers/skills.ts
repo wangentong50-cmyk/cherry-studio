@@ -9,6 +9,7 @@ import { loggerService } from '@logger'
 import { skillRelativePath, skillRoot, verifyMcpSkillFile } from '@main/ai/skills/mcpSkillContent'
 import { skillService } from '@main/ai/skills/SkillService'
 import { t } from '@main/i18n'
+import { isMcpServerSupportedHere } from '@main/utils/mcpServerSupport'
 import { resolveMcpSourceSkillAccess } from '@shared/ai/tools/mcpSourcePolicy'
 import { buildGithubSkillResult, searchSkillMarketplaces } from '@shared/utils/skillMarketplace'
 
@@ -206,7 +207,7 @@ export function createSkillsServer(agentId: string, sessionId?: string): McpServ
           ...new Set(
             (agentService.getAgent(agentId)?.mcps ?? []).flatMap((id) => {
               const server = mcpServerService.findByIdOrName(id)
-              return server?.isActive ? [server.id] : []
+              return server?.isActive && isMcpServerSupportedHere(server) ? [server.id] : []
             })
           )
         ]

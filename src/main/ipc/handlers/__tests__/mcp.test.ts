@@ -4,6 +4,9 @@ const { appGetMock } = vi.hoisted(() => ({
   appGetMock: vi.fn()
 }))
 vi.mock('@application', () => ({ application: { get: appGetMock } }))
+vi.mock('@main/utils/mcpServerSupport', () => ({
+  isMcpServerSupportedHere: (preset: { name: string }) => preset.name !== '@cherry/apple-calendar'
+}))
 
 import { mcpHandlers } from '../mcp'
 
@@ -29,6 +32,12 @@ describe('mcpHandlers', () => {
   it('abort_tool_call forwards the callId and isolation scope', async () => {
     await mcpHandlers['mcp.tool.abort_call']({ callId: 'c', scope: 'topic-1' }, ctx)
     expect(runtime.abortTool).toHaveBeenCalledWith('c', 'topic-1')
+  })
+
+  it('preset.list_unsupported names only the presets this machine cannot run', async () => {
+    await expect(mcpHandlers['mcp.preset.list_unsupported'](undefined, ctx)).resolves.toEqual([
+      '@cherry/apple-calendar'
+    ])
   })
 
   it('server.remove delegates directly to McpRuntimeService.removeServer', async () => {

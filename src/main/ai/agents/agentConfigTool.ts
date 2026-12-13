@@ -21,6 +21,7 @@ import { providerService } from '@data/services/ProviderService'
 import { loggerService } from '@logger'
 import { type DispatchDecision, toolApprovalRegistry } from '@main/ai/toolApproval/ToolApprovalRegistry'
 import { t } from '@main/i18n'
+import { isMcpServerSupportedHere } from '@main/utils/mcpServerSupport'
 import { type AgentConfigToolKind, getAgentConfigToolKind } from '@shared/ai/agentConfigToolKind'
 import type {
   AgentConfigChangePreview,
@@ -161,7 +162,11 @@ function listKnowledgeBaseCatalog(): CatalogItem[] {
 function listMcpServerCatalog(current: readonly string[]): CatalogItem[] {
   return mcpServerService
     .list({})
-    .items.filter((server) => (server.isActive && !isBrowserMcpServer(server)) || current.includes(server.id))
+    .items.filter(
+      (server) =>
+        (server.isActive && !isBrowserMcpServer(server) && isMcpServerSupportedHere(server)) ||
+        current.includes(server.id)
+    )
     .map(({ id, name }) => ({ id, name }))
 }
 
