@@ -29,6 +29,8 @@ const freezePresets = (presets: McpServerPreset[]): readonly Readonly<McpServerP
   )
 
 const filesystemManualApprovalTools = ['write', 'edit', 'delete'] as const
+// Installed rows keep the list they were installed with; a new or renamed write tool needs a seeder adding it.
+const appleCalendarManualApprovalTools = ['events_create', 'events_update', 'events_delete'] as const
 
 export const PRESET_MCP_SERVERS = freezePresets([
   {
@@ -161,6 +163,17 @@ export const PRESET_MCP_SERVERS = freezePresets([
     headers: { APP: 'Cherry Studio' },
     isActive: false,
     provider: 'Nowledge',
+    installSource: 'builtin',
+    isTrusted: true
+  },
+  {
+    name: BuiltinMcpServerNames.appleCalendar,
+    type: 'stdio',
+    // Placeholder: Main resolves the bundled helper's path at launch, so app moves and upgrades keep working.
+    command: 'cherry-apple-calendar',
+    disabledAutoApproveTools: [...appleCalendarManualApprovalTools],
+    isActive: false,
+    provider: 'CherryAI',
     installSource: 'builtin',
     isTrusted: true
   }
