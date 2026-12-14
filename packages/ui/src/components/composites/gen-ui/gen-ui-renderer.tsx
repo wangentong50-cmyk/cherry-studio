@@ -1,7 +1,7 @@
 import { JSONUIProvider, Renderer } from '@json-render/react'
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 
-import { buildGenUiView } from '@cherrystudio/gen-ui-protocol'
+import { readGenUi, resolveGenUiForm } from '@cherrystudio/gen-ui-protocol'
 import { cn } from '@cherrystudio/ui/lib/utils'
 
 import { GenUiContext, type GenUiContextValue } from './context'
@@ -9,11 +9,11 @@ import type { GenUiImageComponent } from './image'
 import { genUiRegistry, toRenderSpec } from './registry'
 
 export interface GenUiRendererProps {
-  /** A stored or still-streaming `render_ui` input; it is read leniently. */
+  /** `render_ui` tool arguments, as text while they stream or a stored input; they are read leniently. */
   input: unknown
   /** Whether fields and Buttons accept input. Pass false while the UI streams or a reply is generating. */
   interactive: boolean
-  /** Whether more input may follow. The picture being written then waits until its address is complete. */
+  /** Whether more input may follow. Text is then read as far as it has arrived, and the picture being written waits. */
   streaming?: boolean
   /** Explains how to reply when a Button needs a missing field. */
   missingFieldHint?: string
@@ -46,8 +46,8 @@ export function GenUiRenderer({
   fallback = null,
   className
 }: GenUiRendererProps) {
-  const view = useMemo(() => buildGenUiView(input), [input])
-  const spec = useMemo(() => view && toRenderSpec(view, streaming), [view, streaming])
+  const document = useMemo(() => readGenUi(input, { complete: !streaming }), [input, streaming])
+  const spec = useMemo(() => document && toRenderSpec(document), [document])
 
   // A Map keeps model-chosen field names such as "constructor" from reading inherited properties.
   const [values, setValues] = useState(() => new Map(Object.entries(initialValues ?? {})))
@@ -68,12 +68,11 @@ export function GenUiRenderer({
       missingFieldHint,
       imageComponent,
       resolveImagePath,
-      fields: view?.fields ?? new Map(),
-      valueOf: (name) => values.get(name),
+      state: document ? resolveGenUiForm(document, values) : { values: new Map(), buttons: new Map() },
       setValue,
       send: onSend
     }),
-    [interactive, missingFieldHint, imageComponent, resolveImagePath, view, values, setValue, onSend]
+    [interactive, missingFieldHint, imageComponent, resolveImagePath, document, values, setValue, onSend]
   )
 
   if (!spec) return fallback
