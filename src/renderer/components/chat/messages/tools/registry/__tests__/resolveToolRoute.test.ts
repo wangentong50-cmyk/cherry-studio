@@ -286,6 +286,6 @@ describe('resolveToolRoute', () => {
           }
         })
       )
-    ).toEqual({ kind: 'agent-tool', placement: 'timeline' })
+    ).toEqual({ kind: 'meta-tool', placement: 'timeline' })
   })
 })
