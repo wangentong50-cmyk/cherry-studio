@@ -45,6 +45,7 @@ import { useCurrentTabId, useIsActiveTab } from '@renderer/hooks/tab'
 import { ipcApi, useIpcOn } from '@renderer/ipc'
 import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import { toast } from '@renderer/services/toast'
+import { realtimeVoiceStore, useHasActiveRealtimeVoice } from '@renderer/services/voice'
 import type { GetAgentResponse } from '@renderer/types/agent'
 import type { ConversationCenterSlot, PaneManualToggleSignal } from '@renderer/types/conversationLayout'
 import type { Citation } from '@renderer/types/message'
@@ -924,6 +925,8 @@ const AgentChatSessionCenter = ({
   const tabId = useCurrentTabId()
   const isActiveTab = useIsActiveTab()
   const sessionId = session.id
+  const sessionTopicId = buildAgentSessionTopicId(sessionId)
+  const hasActiveRealtimeVoice = useHasActiveRealtimeVoice(sessionTopicId)
   const workspacePath = getSessionWorkingDirectory(session)
   const { sendMessage } = runtime
   const sendText = useCallback((text: string) => sendMessage({ text }), [sendMessage])
@@ -935,6 +938,12 @@ const AgentChatSessionCenter = ({
     !!workspacePath &&
     activeAgent?.id === session.agentId &&
     (activeAgent?.type !== 'local' || localRuntime?.enabled === true)
+
+  useEffect(() => {
+    return () => {
+      void realtimeVoiceStore.endCall(sessionTopicId)
+    }
+  }, [sessionTopicId])
 
   useEffect(() => {
     if (!canActivateRuntime || !agentId || !workspacePath) return
@@ -1073,7 +1082,7 @@ const AgentChatSessionCenter = ({
   )
   const main = (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      {isEmptyConversation && (
+      {isEmptyConversation && !hasActiveRealtimeVoice && (
         <div className="pointer-events-none absolute inset-0 z-10">
           <ConversationGreeting
             avatarIcon={

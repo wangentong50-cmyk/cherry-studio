@@ -31,6 +31,7 @@ import {
   SettingsPageHeader,
   SettingTitle
 } from '@renderer/components/SettingsPrimitives'
+import { RealtimeVoicePreferences } from '@renderer/components/voice/RealtimeVoiceDevices'
 import { useModels } from '@renderer/hooks/useModel'
 import { useProviders } from '@renderer/hooks/useProvider'
 import { useTheme } from '@renderer/hooks/useTheme'
@@ -300,6 +301,7 @@ function VoiceSettings() {
   const speedRange = speechSpeedRange(cloudSpeechOption?.vendor)
   const speechSpeed = clampSpeechSpeed(savedSpeed, cloudSpeechOption?.vendor)
   const availableRealtimeModel = realtimeModels.find(({ value }) => value === realtimeModel)?.value
+  const unavailableRealtimeModel = !!realtimeModel && !availableRealtimeModel && !cloudModelsLoading
   const [realtimeVoiceCatalog, setRealtimeVoiceCatalog] = useState<{
     modelId: Model['id']
     voices: ListedVoice[]
@@ -1497,12 +1499,13 @@ function VoiceSettings() {
                 className={settingsControlClasses.select}
                 aria-label={t('settings.voice.realtime.model')}>
                 <SelectValue
-                  placeholder={t(cloudModelsLoading ? 'common.loading' : 'settings.voice.realtime.no_models')}
-                />
+                  placeholder={t(cloudModelsLoading ? 'common.loading' : 'settings.voice.realtime.no_models')}>
+                  {cloudModelsLoading && !availableRealtimeModel ? t('common.loading') : undefined}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={EMPTY_VALUE}>{t('common.none')}</SelectItem>
-                {realtimeModel && !availableRealtimeModel && (
+                {unavailableRealtimeModel && (
                   <SelectItem value={realtimeModel} disabled>
                     {t('settings.voice.status.cloud_model_unavailable')}
                   </SelectItem>
@@ -1516,6 +1519,11 @@ function VoiceSettings() {
             </Select>
           </div>
         </SettingRow>
+        {unavailableRealtimeModel && (
+          <p role="status" className="mt-1 text-sm text-muted-foreground">
+            {t('settings.voice.realtime.reselect_model')}
+          </p>
+        )}
         <SettingDivider />
         <SettingRow id="setting-voice-realtime-voice" className="scroll-mt-6 flex-wrap gap-3">
           <SettingRowTitle>{t('settings.voice.realtime.voice')}</SettingRowTitle>
@@ -1551,6 +1559,8 @@ function VoiceSettings() {
             </SelectContent>
           </Select>
         </SettingRow>
+        <SettingDivider />
+        <RealtimeVoicePreferences savePreference={savePreference} />
         <SettingDivider />
         <SettingRow id="setting-voice-realtime-output-device" className="scroll-mt-6 flex-wrap gap-3">
           <SettingRowTitle>{t('settings.voice.realtime.output_device')}</SettingRowTitle>

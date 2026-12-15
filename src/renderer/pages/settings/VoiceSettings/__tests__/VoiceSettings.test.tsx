@@ -405,6 +405,33 @@ describe('VoiceSettings', () => {
     expect(MockUsePreferenceUtils.getPreferenceValue('feature.voice.auto_read.enabled')).toBe(true)
   })
 
+  it('prompts for a replacement when a saved Gemini model still exists but is retired', async () => {
+    const retired = providerModel('gemini', 'gemini-live-2.5-flash-preview', 'Old Live', [MODEL_CAPABILITY.REALTIME])
+    const live = providerModel('gemini', 'gemini-3.8-live', 'Gemini Live', [MODEL_CAPABILITY.REALTIME])
+    setProviderCatalog([provider('gemini', 'Google')], [retired, live])
+    MockUsePreferenceUtils.setPreferenceValue('feature.voice.realtime.model_id', retired.id)
+    const user = userEvent.setup()
+    render(<VoiceSettings />)
+    const model = screen.getByRole('combobox', { name: 'Realtime model' })
+    expect(model).toHaveTextContent('Cloud model unavailable')
+    expect(screen.getByRole('combobox', { name: 'Realtime voice' })).toBeDisabled()
+    await user.click(model)
+    expect(screen.queryByRole('option', { name: 'Old Live (Google)' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Gemini Live (Google)' }))
+    expect(MockUsePreferenceUtils.getPreferenceValue('feature.voice.realtime.model_id')).toBe(live.id)
+  })
+
+  it('saves realtime language and turn detection independently of dictation', async () => {
+    const user = userEvent.setup()
+    render(<VoiceSettings />)
+    await user.click(screen.getByRole('combobox', { name: 'Call language' }))
+    await user.click(screen.getByRole('option', { name: 'Japanese' }))
+    await user.click(screen.getByRole('combobox', { name: 'Voice activity sensitivity' }))
+    await user.click(screen.getByRole('option', { name: 'High' }))
+    expect(MockUsePreferenceUtils.getPreferenceValue('feature.voice.realtime.language')).toBe('ja')
+    expect(MockUsePreferenceUtils.getPreferenceValue('feature.voice.realtime.vad_eagerness')).toBe('high')
+  })
+
   it('saves realtime model, voice and audio output choices, excludes unsupported realtime relays, and opens Provider Settings', async () => {
     const otherRealtime = providerModel('openai', 'gpt-realtime-mini', 'GPT Realtime Mini', [MODEL_CAPABILITY.REALTIME])
     const unsupportedRelay = provider('relay', 'Relay')

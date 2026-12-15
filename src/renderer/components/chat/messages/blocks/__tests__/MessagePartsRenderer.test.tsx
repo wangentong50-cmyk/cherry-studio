@@ -138,6 +138,9 @@ vi.mock('react-i18next', () => {
       if (key === 'message.tools.digest.waitingApproval') return 'Waiting for approval'
       if (key === 'message.tools.digest.waitingApprovalCount') return `Waiting for approval (${count})`
       if (key === 'message.tools.digest.separator') return ', '
+      if (key === 'voice.realtime.call') return 'Voice call'
+      if (key === 'voice.realtime.turns') return `${count} turns`
+      if (key === 'voice.realtime.phase.interrupted') return 'Interrupted'
       if (key === 'message.processing') return 'Processing'
       if (key === 'agent_session_fork.continue_in_source') return 'Continue in the original chat'
       if (key === 'message.tools.processed') return 'Processed'
@@ -555,6 +558,46 @@ describe('MessagePartsRenderer', () => {
   })
 
   describe('leaf rendering', () => {
+    it('expands a voice call using UTF-16 text ranges without replaying the stored speaker labels', async () => {
+      const user = userEvent.setup()
+      const voiceTranscript = {
+        durationMs: 65000,
+        modelName: 'Gemini Live',
+        turns: [
+          { role: 'user', start: 5, end: 10 },
+          { role: 'assistant', start: 15, end: 20, interrupted: true },
+          { role: 'user', start: 26, end: 31 }
+        ]
+      }
+      renderParts([
+        { type: 'text', text: 'You: Hi 👋\nAI: Hello\nYou: Later', providerMetadata: { cherry: { voiceTranscript } } }
+      ])
+      const toggle = screen.getByRole('button', { name: /Voice call/, expanded: false })
+      expect(toggle).toHaveTextContent('01:05')
+      expect(toggle).toHaveTextContent('3 turns')
+      expect(toggle).toHaveTextContent('Gemini Live')
+      expect(screen.getByText(/Hi 👋/)).toBeVisible()
+      expect(screen.queryByText(/Later/)).not.toBeInTheDocument()
+      await user.click(toggle)
+      expect(screen.getByText('Hi 👋')).toBeVisible()
+      expect(screen.getByText('Hello')).toBeVisible()
+      expect(screen.getByText('Later')).toBeVisible()
+      expect(screen.getByText('Interrupted')).toBeVisible()
+      await user.click(toggle)
+      expect(screen.queryByText('Later')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      { text: '<details>Legacy call</details>', turns: undefined },
+      { text: 'Empty call', turns: [] },
+      { text: 'Out of bounds', turns: [{ role: 'user', start: 0, end: 42 }] },
+      { text: '👋 Hello', turns: [{ role: 'assistant', start: 1, end: 4 }] }
+    ])('keeps the original text for $text when there are no usable turns', ({ text, turns }) => {
+      const cherry = turns ? { voiceTranscript: { turns, durationMs: 5000 } } : {}
+      renderParts([{ type: 'text', text, providerMetadata: { cherry } }])
+      expect(screen.getByText(text)).toBeVisible()
+    })
+
     it('does not rerender unrelated message content when another message becomes active', () => {
       const firstMessage = msg({ id: 'msg-1' })
       const secondMessage = msg({ id: 'msg-2' })
